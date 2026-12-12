@@ -2,7 +2,7 @@ import { afterAll, expect, jest, mock, test } from "bun:test";
 import type { Compose, ComposeSpecification } from "@dokploy/server";
 import * as execProcess from "@dokploy/server/utils/process/execAsync";
 import { stringify } from "yaml";
-import composeSpec from "../../../components/shared/compose-spec.json";
+import composeSpec from "../../../src/components/shared/compose-spec.json";
 
 // Snapshot before mocking: `mock.module` is process-global and has no
 // `importActual`, so the restore at the bottom puts the original back.

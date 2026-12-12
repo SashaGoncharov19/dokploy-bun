@@ -48,11 +48,6 @@ jobs:
           fi
           echo "tags=${IMAGE_NAME}:${TAG}-amd64" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare env file
-        run: |
-          cp apps/dokploy/.env.production.example .env.production
-          cp apps/dokploy/.env.production.example apps/dokploy/.env.production
-
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
@@ -91,11 +86,6 @@ jobs:
             TAG="feature"
           fi
           echo "tags=${IMAGE_NAME}:${TAG}-arm64" >> "$GITHUB_OUTPUT"
-
-      - name: Prepare env file
-        run: |
-          cp apps/dokploy/.env.production.example .env.production
-          cp apps/dokploy/.env.production.example apps/dokploy/.env.production
 
       - name: Build and push
         uses: docker/build-push-action@v7
@@ -211,7 +201,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.5
 
       # pnpm and Node stay available for the dokploy/{mcp,cli,sdk} repos cloned
       # below — those are separate projects and still use pnpm. This repo uses bun.

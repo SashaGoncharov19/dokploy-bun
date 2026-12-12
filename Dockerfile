@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM oven/bun:1.4.2-slim AS base
+FROM oven/bun:1.4.5-slim AS base
 
 FROM base AS build
 WORKDIR /usr/src/app
@@ -21,16 +21,12 @@ COPY . .
 RUN --mount=type=cache,id=bun,target=/root/.bun/install/cache bun install --frozen-lockfile
 
 ENV NODE_ENV=production
-# `.next/cache` is webpack's build cache - 720MB in this image, and useless at
-# runtime. It has to go before the COPY below: deleting it in the runtime stage
-# would leave the bytes sitting in the copied layer. `trace` is a build artefact
-# for the same reason.
-RUN bun run --filter dokploy build \
-    && rm -rf apps/dokploy/.next/cache apps/dokploy/.next/trace
+RUN bun run --filter dokploy build
 
 # node_modules is 71% of this image, and a good slice of it cannot run here.
 # Pruned after the build, so nothing above is affected:
-#   - devDependencies (biome ~114MB, typescript, simple-icons, vitest, drizzle-kit)
+#   - devDependencies (biome ~114MB, typescript, vite, the UI libraries the
+#     self-contained SSR bundle already inlines, vitest, drizzle-kit)
 #   - musl builds of swc and biome: this image is Debian/glibc, so they are dead
 #     weight that will never be loaded
 #   - the prisma/effect chain, pulled in as optionalDependencies of
@@ -45,10 +41,10 @@ RUN bun install --production \
          `# prisma chain, an optionalDependency of @better-auth/prisma-adapter;` \
          `# this fork uses drizzle and imports prisma nowhere` \
          -o -name 'prisma@*' -o -name '@prisma*' -o -name 'effect@*' \
-         `# build-time only: linter, compiler, and the icon set that exists` \
-         `# purely to generate lib/bundled-icons.ts` \
+         `# build-time only: linter, compiler, bundler, test runner` \
          -o -name '@biomejs*' -o -name 'typescript@*' -o -name '@typescript*' \
-         -o -name 'simple-icons@*' -o -name 'vitest@*' -o -name 'drizzle-kit@*' \
+         -o -name 'rolldown@*' -o -name '@rolldown*' \
+         -o -name 'vitest@*' -o -name 'drizzle-kit@*' \
          \) -exec rm -rf {} + 2>/dev/null || true
 
 FROM base AS dokploy
@@ -65,14 +61,13 @@ COPY --from=build /usr/src/app/node_modules /usr/src/app/node_modules
 COPY --from=build /usr/src/app/package.json /usr/src/app/package.json
 COPY --from=build /usr/src/app/packages/server /usr/src/app/packages/server
 COPY --from=build /usr/src/app/apps/dokploy/node_modules ./node_modules
-COPY --from=build /usr/src/app/apps/dokploy/.next ./.next
+# dist holds the Vite client assets and the SSR bundle, dist-server the API
+# server and the CLI entrypoints that load it.
 COPY --from=build /usr/src/app/apps/dokploy/dist ./dist
-COPY --from=build /usr/src/app/apps/dokploy/public ./public
+COPY --from=build /usr/src/app/apps/dokploy/dist-server ./dist-server
 COPY --from=build /usr/src/app/apps/dokploy/drizzle ./drizzle
 COPY --from=build /usr/src/app/apps/dokploy/package.json ./package.json
-COPY --from=build /usr/src/app/apps/dokploy/next.config.mjs ./next.config.mjs
-COPY --from=build /usr/src/app/apps/dokploy/components.json ./components.json
-COPY .env.production ./.env
+COPY apps/dokploy/.env.production.example ./.env
 RUN ln -s /usr/src/app/apps/dokploy /app
 
 # Install docker
@@ -84,11 +79,9 @@ RUN curl -sSL https://nixpacks.com/install.sh -o install.sh \
     && chmod +x install.sh \
     && ./install.sh
 
-# Install Railpack
 ARG RAILPACK_VERSION=0.15.4
 RUN curl -sSL https://railpack.com/install.sh | bash
 
-# Install buildpacks
 COPY --from=buildpacksio/pack:0.40.11 /usr/local/bin/pack /usr/local/bin/pack
 
 EXPOSE 3000
@@ -99,4 +92,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=5 \
 # tini reaps HEALTHCHECK child processes that the server (as PID 1) leaves defunct.
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
-CMD ["sh", "-c", "bun dist/wait-for-postgres.mjs && bun dist/migration.mjs && exec bun dist/server.mjs"]
+CMD ["sh", "-c", "bun dist-server/wait-for-postgres.mjs && bun dist-server/migration.mjs && exec bun dist-server/server.mjs"]
