@@ -28,20 +28,20 @@ const withTimeout = <T>(promise: Promise<T>, ms = 5000) =>
 	]);
 
 export const getPublicIpWithFallback = async () => {
-	// @ts-expect-error
+	// @ts-ignore
 	let ip = null;
 	try {
 		ip = await withTimeout((await import("public-ip")).publicIpv4());
 	} catch (error) {
 		console.log(
 			"Error obtaining public IPv4 address, falling back to IPv6",
-			// @ts-expect-error
+			// @ts-ignore
 			error.message,
 		);
 		try {
 			ip = await withTimeout((await import("public-ip")).publicIpv6());
 		} catch (error) {
-			// @ts-expect-error
+			// @ts-ignore
 			console.error("Error obtaining public IPv6 address", error.message);
 			ip = null;
 		}
