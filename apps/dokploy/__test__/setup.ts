@@ -1,5 +1,22 @@
 import { vi } from "vitest";
 
+// Test files share a worker process (isolate: false), so each one starts from the
+// environment, fetch and module graph the first one saw.
+const state = globalThis as {
+	initialTestEnv?: NodeJS.ProcessEnv;
+	initialFetch?: typeof fetch;
+};
+state.initialTestEnv ??= { ...process.env };
+state.initialFetch ??= globalThis.fetch;
+for (const key of Object.keys(process.env)) {
+	if (!(key in state.initialTestEnv)) delete process.env[key];
+}
+Object.assign(process.env, state.initialTestEnv);
+globalThis.fetch = state.initialFetch;
+vi.restoreAllMocks();
+vi.useRealTimers();
+vi.resetModules();
+
 /**
  * Installed via vitest's `setupFiles`. See ./db-mock.ts for why the mock exists
  * and for the bun-side counterpart.

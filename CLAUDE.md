@@ -30,7 +30,7 @@ that is invisible at the time you make them.
 
 | Path | What | Runtime |
 |---|---|---|
-| `apps/dokploy` | Next 16 web app (**pages router**) + custom server + 6 WebSocket servers | Bun |
+| `apps/dokploy` | Vite + TanStack Start web app (`src/`) + custom server (`server/`) + 7 WebSocket servers | Bun |
 | `apps/api` | Hono HTTP API | Bun |
 | `apps/schedules` | Hono + BullMQ scheduler | Bun |
 | `packages/server` | Shared domain logic, drizzle schema, docker/ssh/traefik utils | source-only, no build |
@@ -111,8 +111,11 @@ Prefer native Bun over the library it replaces:
 - **`pino` transports do not survive bundling.** `transport: { target: "pino-pretty" }`
   spawns a worker thread loading `thread-stream/lib/worker.js` by absolute path, which
   is not in the runtime image. Pass `pino-pretty` as a stream instead.
-- **`bun run x` does not put everything `x` spawns on Bun.** `next build` collects page
-  data in Node child processes, so `build-next` needs `bun --bun`.
+- **`bun run x` does not put everything `x` spawns on Bun.** A `vite` binary has a
+  `#!/usr/bin/env node` shebang, so `build:ui` and `dev` need `bun --bun`.
+- **`Bun.build` inlines `process.env.NODE_ENV` from the build environment.**
+  `scripts/build-server.ts` passes `define` to keep it a runtime read; without it the
+  bundled server decides at build time whether it is in production.
 
 ### Two hard rules
 
@@ -277,7 +280,12 @@ the "latest" flag — but anything that does sort tags will get this wrong.
   decisions, constraints from an external API. Never restate what the code says, no
   section dividers like `// --- Helpers ---`, no comments describing the change you
   just made. (Upstream's rule too — their CLAUDE.md says the same.)
-- `apps/dokploy` is the **pages router**. Not app router. Do not add `app/` routes.
+- `apps/dokploy` is **TanStack Start** on Vite: file routes in `src/routes`, HTTP
+  handlers formerly under `pages/api` in `server/routes`. No Next.js remains.
+- Two bundles, two builders: `build:ui` (Vite) emits `dist/client` and a self-contained
+  SSR bundle in `dist/server`; `build:server` (`Bun.build`) emits `dist-server`, which
+  loads the SSR bundle at runtime. Only the app's `dependencies` may stay external in
+  `dist-server`: the image prunes everything else.
 - tRPC v11 + drizzle + better-auth. Routers live in `apps/dokploy/server/api/routers/`;
   `proprietary/` holds the formerly-licensed ones.
 - Drizzle migrations are generated, never hand-written:

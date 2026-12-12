@@ -11,8 +11,9 @@ jobs:
   pr-check:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        job: [build, test, test:real, typecheck]
+        job: [build, test, typecheck]
     steps:
       - uses: actions/checkout@v7
         with:

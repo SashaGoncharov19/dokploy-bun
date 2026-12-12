@@ -4,6 +4,12 @@
 **Replaces:** Node.js 24.4.0 + pnpm 10.22.0 + tsx + esbuild
 **Branching:** one phase, one branch, one PR — see [../BRANCHING.md](../BRANCHING.md)
 
+> **Superseded for the web app.** Upstream replaced Next.js with Vite + TanStack Start
+> (Dokploy/dokploy#6214, shipped after v0.31.8), and this fork took that in
+> v0.31.12-bun.1. Everything below about `next build`, the pages router or `.next` is
+> history; the current build is `build:ui` (Vite) plus `build:server` (`Bun.build`),
+> described in the root CLAUDE.md.
+
 ---
 
 ## 1. Scope and decisions

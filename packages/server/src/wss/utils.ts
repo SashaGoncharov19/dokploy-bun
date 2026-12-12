@@ -1,7 +1,6 @@
 import os from "node:os";
 import path from "node:path";
 import { paths } from "@dokploy/server/constants";
-import { publicIpv4, publicIpv6 } from "public-ip";
 
 export const getShell = () => {
 	switch (os.platform()) {
@@ -14,21 +13,35 @@ export const getShell = () => {
 	}
 };
 
+// public-ip's own `timeout` does not bound its DNS-over-UDP path under Bun: on a
+// host without IPv6 egress publicIpv6() never settles, which left first-run
+// sign-up hanging in its after-hook with the user created but no organization.
+const withTimeout = <T>(promise: Promise<T>, ms = 5000) =>
+	Promise.race([
+		promise,
+		new Promise<never>((_, reject) =>
+			setTimeout(
+				() => reject(new Error(`timed out after ${ms}ms`)),
+				ms,
+			).unref(),
+		),
+	]);
+
 export const getPublicIpWithFallback = async () => {
-	// @ts-ignore
+	// @ts-expect-error
 	let ip = null;
 	try {
-		ip = await publicIpv4();
+		ip = await withTimeout((await import("public-ip")).publicIpv4());
 	} catch (error) {
 		console.log(
 			"Error obtaining public IPv4 address, falling back to IPv6",
-			// @ts-ignore
+			// @ts-expect-error
 			error.message,
 		);
 		try {
-			ip = await publicIpv6();
+			ip = await withTimeout((await import("public-ip")).publicIpv6());
 		} catch (error) {
-			// @ts-ignore
+			// @ts-expect-error
 			console.error("Error obtaining public IPv6 address", error.message);
 			ip = null;
 		}
