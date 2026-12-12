@@ -21,6 +21,7 @@ const output = await Bun.build({
 		"wait-for-postgres.ts",
 		"reset-password.ts",
 		"reset-2fa.ts",
+		"transfer-ownership.ts",
 		"scripts/migrate-auth-secret.ts",
 	],
 	outdir: "dist",

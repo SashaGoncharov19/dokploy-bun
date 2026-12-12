@@ -81,9 +81,9 @@ bun run --filter '*' typecheck
 cd apps/dokploy && bun run test:bun && bun run test:vitest
 ```
 
-Four failures in `deploy/application.real.test.ts` are expected locally - they
-need Docker swarm and nixpacks, which CI installs and a dev machine usually does
-not. Anything else is real. Compare counts against the previous run: upstream
+`*.real.test.ts` suites are not in either run: they need Docker swarm, nixpacks
+and railpack, so they live in `bun run test:real` (its own CI job), on whichever
+runner `runners.ts` assigns them. Any failure here is real. Compare counts against the previous run: upstream
 often adds tests, so a rising total is normal and a falling one is not.
 
 Open the PR describing **what conflicted and how it was resolved**, not just

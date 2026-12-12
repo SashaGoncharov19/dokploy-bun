@@ -66,8 +66,8 @@ describe("reconnectServicesToTraefik", () => {
 
 		expect(execAsyncMock).toHaveBeenCalledTimes(1);
 		expect(execAsyncMock).toHaveBeenCalledWith(
-			'docker network connect first-compose $(docker ps --filter "name=dokploy-traefik" -q) >/dev/null 2>&1\n' +
-				'docker network connect second-compose $(docker ps --filter "name=dokploy-traefik" -q) >/dev/null 2>&1\n',
+			'docker network connect first-compose $(docker ps --filter "name=dokploy-traefik" -q) >/dev/null 2>&1 || true\n' +
+				'docker network connect second-compose $(docker ps --filter "name=dokploy-traefik" -q) >/dev/null 2>&1 || true\n',
 		);
 		expect(execAsyncRemoteMock).not.toHaveBeenCalled();
 	});
@@ -80,7 +80,7 @@ describe("reconnectServicesToTraefik", () => {
 		expect(execAsyncRemoteMock).toHaveBeenCalledTimes(1);
 		expect(execAsyncRemoteMock).toHaveBeenCalledWith(
 			"server-id",
-			'docker network connect remote-compose $(docker ps --filter "name=dokploy-traefik" -q) >/dev/null 2>&1\n',
+			'docker network connect remote-compose $(docker ps --filter "name=dokploy-traefik" -q) >/dev/null 2>&1 || true\n',
 		);
 		expect(execAsyncMock).not.toHaveBeenCalled();
 	});

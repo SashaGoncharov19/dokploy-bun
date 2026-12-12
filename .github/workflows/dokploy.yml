@@ -217,7 +217,7 @@ jobs:
       # below — those are separate projects and still use pnpm. This repo uses bun.
       - uses: pnpm/action-setup@v6
         with:
-          version: 10.22.0
+          version: 10.34.9
 
       - uses: actions/setup-node@v7
         with:

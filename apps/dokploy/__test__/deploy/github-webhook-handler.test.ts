@@ -41,6 +41,10 @@ const mocks = {
 	shouldDeploy: jest.fn(),
 	createPreviewDeployment: jest.fn(),
 	findPreviewDeploymentByApplicationId: jest.fn(),
+	findPreviewDeploymentsByPullRequestIdForGithub: jest.fn(),
+	removePreviewDeployment: jest.fn(),
+	checkUserRepositoryPermissions: jest.fn(),
+	createSecurityBlockedComment: jest.fn(),
 };
 
 mock.module("drizzle-orm", () => ({
@@ -95,15 +99,16 @@ mock.module("@dokploy/server", () => ({
 	...actual.serverBarrel,
 	IS_CLOUD: false,
 	shouldDeploy: mocks.shouldDeploy,
-	checkUserRepositoryPermissions: jest.fn(),
+	checkUserRepositoryPermissions: mocks.checkUserRepositoryPermissions,
 	createPreviewDeployment: mocks.createPreviewDeployment,
-	createSecurityBlockedComment: jest.fn(),
+	createSecurityBlockedComment: mocks.createSecurityBlockedComment,
 	findGithubById: jest.fn(),
 	findPreviewDeploymentByApplicationId:
 		mocks.findPreviewDeploymentByApplicationId,
-	findPreviewDeploymentsByPullRequestId: jest.fn(),
+	findPreviewDeploymentsByPullRequestIdForGithub:
+		mocks.findPreviewDeploymentsByPullRequestIdForGithub,
 	getBitbucketHeaders: jest.fn(() => ({})),
-	removePreviewDeployment: jest.fn(),
+	removePreviewDeployment: mocks.removePreviewDeployment,
 }));
 
 mock.module("@octokit/webhooks", () => ({
@@ -476,6 +481,27 @@ describe("GitHub app webhook preview deployments", () => {
 		mocks.findPreviewDeploymentByApplicationId.mockResolvedValue(undefined);
 	});
 
+	it("reports failed close cleanup and still attempts the remaining previews", async () => {
+		mocks.findPreviewDeploymentsByPullRequestIdForGithub.mockResolvedValue(
+			createPreviewDeployments(2),
+		);
+		mocks.removePreviewDeployment
+			.mockRejectedValueOnce(new Error("Docker unavailable"))
+			.mockResolvedValueOnce(undefined);
+
+		const response = createResponse();
+		await handler(createPullRequestRequest("closed"), response);
+
+		expect(mocks.removePreviewDeployment.mock.calls).toEqual([
+			["existing-preview-0"],
+			["existing-preview-1"],
+		]);
+		expect(response.status).toHaveBeenCalledWith(500);
+		expect(response.json).toHaveBeenCalledWith({
+			message: "Error removing preview deployments",
+		});
+	});
+
 	it("redeploys an existing preview even when the limit is reached", async () => {
 		mocks.applicationsFindMany.mockResolvedValue([
 			createApplication({
@@ -523,6 +549,118 @@ describe("GitHub app webhook preview deployments", () => {
 		expect(res.status).toHaveBeenCalledWith(200);
 	});
 
+	it("creates one preview when deliveries for the same pull request race", async () => {
+		mocks.applicationsFindMany.mockResolvedValue([createApplication()]);
+		let created: { previewDeploymentId: string } | undefined;
+		mocks.findPreviewDeploymentByApplicationId.mockImplementation(() =>
+			Promise.resolve(created),
+		);
+		mocks.createPreviewDeployment.mockImplementation(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			created = { previewDeploymentId: "new-preview-id" };
+			return created;
+		});
+
+		await Promise.all(
+			["opened", "labeled", "labeled"].map((action) =>
+				handler(createPullRequestRequest(action), createResponse()),
+			),
+		);
+
+		expect(mocks.createPreviewDeployment).toHaveBeenCalledTimes(1);
+		expect(mocks.queueAdd).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not rebuild an existing preview on a label event", async () => {
+		mocks.applicationsFindMany.mockResolvedValue([createApplication()]);
+		mocks.findPreviewDeploymentByApplicationId.mockResolvedValue({
+			previewDeploymentId: "existing-preview-0",
+		});
+		const res = createResponse();
+
+		await handler(createPullRequestRequest("labeled"), res);
+
+		expect(mocks.createPreviewDeployment).not.toHaveBeenCalled();
+		expect(mocks.queueAdd).not.toHaveBeenCalled();
+		expect(res.status).toHaveBeenCalledWith(200);
+	});
+
+	it("creates a preview when a label event opts a pull request in", async () => {
+		mocks.applicationsFindMany.mockResolvedValue([createApplication()]);
+		const res = createResponse();
+
+		await handler(createPullRequestRequest("labeled"), res);
+
+		expect(mocks.createPreviewDeployment).toHaveBeenCalledTimes(1);
+		expect(mocks.queueAdd).toHaveBeenCalledTimes(1);
+	});
+
+	it("builds each commit once when a label delivery creates the preview before opened", async () => {
+		mocks.applicationsFindMany.mockResolvedValue([createApplication()]);
+		let preview: { previewDeploymentId: string } | undefined;
+		mocks.findPreviewDeploymentByApplicationId.mockImplementation(() =>
+			Promise.resolve(preview),
+		);
+		mocks.createPreviewDeployment.mockImplementation(async () => {
+			preview = { previewDeploymentId: "label-first-preview" };
+			return preview;
+		});
+		const synchronize = createPullRequestRequest("synchronize") as unknown as {
+			body: { pull_request: { head: { sha: string } } };
+		};
+		synchronize.body.pull_request.head.sha = "def456";
+
+		await handler(createPullRequestRequest("labeled"), createResponse());
+		await handler(createPullRequestRequest("opened"), createResponse());
+		expect(mocks.queueAdd).toHaveBeenCalledTimes(1);
+
+		await handler(synchronize as unknown as NextApiRequest, createResponse());
+		expect(mocks.createPreviewDeployment).toHaveBeenCalledTimes(1);
+		expect(mocks.queueAdd).toHaveBeenCalledTimes(2);
+	});
+
+	it("recreates a preview whose creation failed after saving the row", async () => {
+		mocks.applicationsFindMany.mockResolvedValue([createApplication()]);
+		let preview: { previewDeploymentId: string } | undefined;
+		mocks.findPreviewDeploymentByApplicationId.mockImplementation(() =>
+			Promise.resolve(preview),
+		);
+		let attempts = 0;
+		mocks.createPreviewDeployment.mockImplementation(async () => {
+			attempts++;
+			if (attempts === 1) {
+				preview = { previewDeploymentId: "partial-preview" };
+				throw new Error("domain setup failed");
+			}
+			preview = { previewDeploymentId: "retried-preview" };
+			return preview;
+		});
+		mocks.removePreviewDeployment.mockImplementation(async () => {
+			preview = undefined;
+		});
+
+		const results = await Promise.allSettled(
+			["opened", "labeled"].map((action) =>
+				handler(createPullRequestRequest(action), createResponse()),
+			),
+		);
+
+		expect(results.map((result) => result.status).sort()).toEqual([
+			"fulfilled",
+			"rejected",
+		]);
+		expect(mocks.removePreviewDeployment).toHaveBeenCalledWith(
+			"partial-preview",
+		);
+		expect(mocks.createPreviewDeployment).toHaveBeenCalledTimes(2);
+		expect(mocks.queueAdd).toHaveBeenCalledTimes(1);
+		expect(mocks.queueAdd).toHaveBeenCalledWith(
+			"deployments",
+			expect.objectContaining({ previewDeploymentId: "retried-preview" }),
+			expect.anything(),
+		);
+	});
+
 	it("falls back to the default limit when none is configured", async () => {
 		mocks.applicationsFindMany.mockResolvedValue([
 			createApplication({
@@ -556,5 +694,175 @@ describe("GitHub app webhook preview deployments", () => {
 			}),
 		);
 		expect(res.status).toHaveBeenCalledWith(200);
+	});
+
+	it("deploys the other apps and still fails the delivery when one app fails", async () => {
+		mocks.applicationsFindMany.mockResolvedValue([
+			createApplication({
+				applicationId: "failing-app-id",
+				name: "failing-app",
+				serverId: "remote-server-1",
+			}),
+			createApplication({
+				applicationId: "healthy-app-id",
+				name: "healthy-app",
+				serverId: null,
+			}),
+		]);
+		mocks.createPreviewDeployment
+			.mockRejectedValueOnce(new Error("SSH write failed"))
+			.mockResolvedValueOnce({
+				previewDeploymentId: "healthy-preview-id",
+			});
+		const consoleErrorSpy = jest
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		const res = createResponse();
+
+		await expect(
+			handler(createPullRequestRequest("opened"), res),
+		).rejects.toThrow("SSH write failed");
+
+		expect(mocks.createPreviewDeployment).toHaveBeenCalledTimes(2);
+		expect(mocks.queueAdd).toHaveBeenCalledTimes(1);
+		expect(mocks.queueAdd).toHaveBeenCalledWith(
+			"deployments",
+			expect.objectContaining({
+				applicationId: "healthy-app-id",
+				applicationType: "application-preview",
+				previewDeploymentId: "healthy-preview-id",
+			}),
+			expect.anything(),
+		);
+		expect(res.status).not.toHaveBeenCalledWith(200);
+		consoleErrorSpy.mockRestore();
+	});
+});
+
+const createPullRequestRequest = ({
+	action = "opened",
+	labels = [],
+	author = "renovate[bot]",
+}: {
+	action?: string;
+	labels?: Array<{ name: string }>;
+	author?: string;
+} = {}) =>
+	({
+		headers: {
+			"x-hub-signature-256": "sha256=test-signature",
+			"x-github-event": "pull_request",
+		},
+		body: {
+			installation: { id: 12345 },
+			action,
+			pull_request: {
+				id: 987,
+				number: 371,
+				title: "chore(deps): update dependency",
+				html_url: "https://github.com/agentHits/dokploy/pull/371",
+				user: { login: author },
+				labels,
+				head: { ref: "renovate/some-dep", sha: "deadbeef" },
+				base: { ref: "main" },
+			},
+			repository: {
+				name: "dokploy",
+				owner: { login: "agentHits", name: "agentHits" },
+			},
+		},
+	}) as unknown as NextApiRequest;
+
+describe("GitHub app webhook preview deployments (issue #4902)", () => {
+	const previewApp = (overrides: Record<string, unknown> = {}) => ({
+		applicationId: "application-id",
+		name: "preview-app",
+		serverId: null,
+		previewLimit: 3,
+		previewLabels: ["preview"],
+		previewRequireCollaboratorPermissions: true,
+		previewDeployments: [],
+		...overrides,
+	});
+
+	const givenPreviewApp = (overrides: Record<string, unknown> = {}) =>
+		mocks.applicationsFindMany.mockResolvedValue([previewApp(overrides)]);
+
+	const givenAuthorPermission = (permission: {
+		hasWriteAccess: boolean;
+		permission: string | null;
+	}) => mocks.checkUserRepositoryPermissions.mockResolvedValue(permission);
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		mocks.githubFindFirst.mockResolvedValue({
+			githubId: "github-provider-id",
+			githubInstallationId: 12345,
+			githubWebhookSecret: "webhook-secret",
+		});
+		mocks.verify.mockResolvedValue(true);
+		mocks.queueAdd.mockResolvedValue({ id: "job-id" });
+		mocks.createPreviewDeployment.mockResolvedValue({
+			previewDeploymentId: "preview-deployment-id",
+		} as unknown as Awaited<
+			ReturnType<typeof serverBarrel.createPreviewDeployment>
+		>);
+	});
+
+	it("neither checks permissions nor comments when a bot PR fails the label filter", async () => {
+		givenPreviewApp(); // requires the "preview" label
+		const res = createResponse();
+
+		await handler(
+			createPullRequestRequest({
+				labels: [{ name: "dependencies" }, { name: "renovate" }],
+			}),
+			res,
+		);
+
+		expect(mocks.checkUserRepositoryPermissions).not.toHaveBeenCalled();
+		expect(mocks.createSecurityBlockedComment).not.toHaveBeenCalled();
+		expect(mocks.queueAdd).not.toHaveBeenCalled();
+		expect(res.status).toHaveBeenCalledWith(200);
+	});
+
+	it("posts the security comment when a label-matched PR author lacks write access", async () => {
+		givenPreviewApp();
+		givenAuthorPermission({ hasWriteAccess: false, permission: "none" });
+		const res = createResponse();
+
+		await handler(
+			createPullRequestRequest({ labels: [{ name: "preview" }] }),
+			res,
+		);
+
+		expect(mocks.createSecurityBlockedComment).toHaveBeenCalledTimes(1);
+		expect(mocks.queueAdd).not.toHaveBeenCalled();
+	});
+
+	it("queues a preview deployment when the PR matches labels and the author has write access", async () => {
+		givenPreviewApp();
+		givenAuthorPermission({ hasWriteAccess: true, permission: "write" });
+		const res = createResponse();
+
+		await handler(
+			createPullRequestRequest({ labels: [{ name: "preview" }] }),
+			res,
+		);
+
+		expect(mocks.createSecurityBlockedComment).not.toHaveBeenCalled();
+		expect(mocks.queueAdd).toHaveBeenCalledWith(
+			"deployments",
+			expect.objectContaining({
+				applicationId: "application-id",
+				applicationType: "application-preview",
+				previewDeploymentId: "preview-deployment-id",
+				type: "deploy",
+			}),
+			expect.objectContaining({
+				removeOnComplete: true,
+				removeOnFail: true,
+			}),
+		);
 	});
 });
