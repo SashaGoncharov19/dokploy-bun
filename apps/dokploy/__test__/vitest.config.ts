@@ -15,9 +15,15 @@ const bunOwnedFiles = () =>
 		...BUN_FILES,
 	].filter((file) => !VITEST_ONLY.includes(file));
 
+// *.real.test.ts run Docker, git and builders for real and take minutes, so they get their own command.
+const realTests = "**/*.real.test.ts";
+const onlyRealTests = process.env.VITEST_REAL === "true";
+
 export default defineConfig({
 	test: {
-		include: ["__test__/**/*.test.ts"], // Incluir solo los archivos de test en el directorio __test__
+		include: onlyRealTests
+			? [`__test__/${realTests}`]
+			: ["__test__/**/*.test.ts"],
 		// Everything bun test owns - see runners.ts, which both runners read.
 		// Listed per file so the VITEST_ONLY suites inside bun directories stay here.
 		exclude: [
@@ -25,6 +31,7 @@ export default defineConfig({
 			"**/dist/**",
 			"**/.docker/**",
 			...bunOwnedFiles().map((file) => `**/${file}`),
+			...(onlyRealTests ? [] : [realTests]),
 		],
 		pool: "forks",
 		setupFiles: [path.resolve(__dirname, "setup.ts")],

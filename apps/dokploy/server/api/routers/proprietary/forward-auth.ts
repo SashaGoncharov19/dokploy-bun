@@ -4,6 +4,7 @@ import {
 	disableForwardAuthOnDomain,
 	enableForwardAuthOnDomain,
 	findServerById,
+	findShadowedHostsSafely,
 	forwardAuthCallbackUrl,
 	getDomainSsoStatus,
 	getForwardAuthServerStatus,
@@ -12,17 +13,23 @@ import {
 	removeForwardAuthProxy,
 	removeForwardAuthSettings,
 	setForwardAuthSettings,
+	setPreviewForwardAuth,
+	setSsoAllowlist,
 } from "@dokploy/server";
 import {
 	apiDeployForwardAuthOnServer,
 	apiForwardAuthDomainTarget,
 	apiForwardAuthServerTarget,
 	apiSetForwardAuthSettings,
+	apiSetPreviewForwardAuth,
+	apiSetSsoAllowlist,
 } from "@dokploy/server/db/schema";
+import { checkServicePermissionAndAccess } from "@dokploy/server/services/permission";
 import { TRPCError } from "@trpc/server";
 import {
 	createTRPCRouter,
 	enterpriseProcedure,
+	requireSensitiveVerification,
 	withPermission,
 } from "@/server/api/trpc";
 import { audit } from "@/server/api/utils/audit";
@@ -55,6 +62,7 @@ export const forwardAuthRouter = createTRPCRouter({
 		}),
 
 	setAuthDomain: enterpriseProcedure
+		.use(requireSensitiveVerification)
 		.input(apiSetForwardAuthSettings)
 		.mutation(async ({ ctx, input }) => {
 			if (input.serverId) {
@@ -80,10 +88,17 @@ export const forwardAuthRouter = createTRPCRouter({
 				resourceId: input.serverId ?? "local",
 				resourceName: "forward-auth-domain",
 			});
-			return result;
+			return {
+				...result,
+				certificateConflicts: await findShadowedHostsSafely(
+					input.serverId ?? null,
+					{ host: input.authDomain },
+				),
+			};
 		}),
 
 	removeAuthDomain: enterpriseProcedure
+		.use(requireSensitiveVerification)
 		.input(apiForwardAuthServerTarget)
 		.mutation(async ({ ctx, input }) => {
 			if (input.serverId) {
@@ -140,6 +155,7 @@ export const forwardAuthRouter = createTRPCRouter({
 		}),
 
 	removeOnServer: enterpriseProcedure
+		.use(requireSensitiveVerification)
 		.input(apiForwardAuthServerTarget)
 		.mutation(async ({ ctx, input }) => {
 			if (input.serverId) {
@@ -166,6 +182,7 @@ export const forwardAuthRouter = createTRPCRouter({
 		.query(({ ctx, input }) => getDomainSsoStatus(ctx, input.domainId)),
 
 	enable: withPermission("domain", "create")
+		.use(requireSensitiveVerification)
 		.input(apiForwardAuthDomainTarget)
 		.mutation(async ({ ctx, input }) => {
 			const domain = await assertApplicationDomainAccess(
@@ -186,6 +203,7 @@ export const forwardAuthRouter = createTRPCRouter({
 		}),
 
 	disable: withPermission("domain", "create")
+		.use(requireSensitiveVerification)
 		.input(apiForwardAuthDomainTarget)
 		.mutation(async ({ ctx, input }) => {
 			const domain = await assertApplicationDomainAccess(
@@ -203,5 +221,38 @@ export const forwardAuthRouter = createTRPCRouter({
 				resourceName: domain.host,
 			});
 			return result;
+		}),
+
+	setPreviewEnabled: withPermission("domain", "create")
+		.input(apiSetPreviewForwardAuth)
+		.mutation(async ({ ctx, input }) => {
+			await checkServicePermissionAndAccess(ctx, input.applicationId, {
+				domain: ["create"],
+			});
+			const application = await setPreviewForwardAuth(input);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "application",
+				resourceId: application.applicationId,
+				resourceName: application.appName,
+			});
+			return { ok: true } as const;
+		}),
+
+	setAllowlist: withPermission("domain", "create")
+		.use(requireSensitiveVerification)
+		.input(apiSetSsoAllowlist)
+		.mutation(async ({ ctx, input }) => {
+			await checkServicePermissionAndAccess(ctx, input.applicationId, {
+				domain: ["create"],
+			});
+			const application = await setSsoAllowlist(input);
+			await audit(ctx, {
+				action: "update",
+				resourceType: "application",
+				resourceId: application.applicationId,
+				resourceName: application.appName,
+			});
+			return { ok: true } as const;
 		}),
 });

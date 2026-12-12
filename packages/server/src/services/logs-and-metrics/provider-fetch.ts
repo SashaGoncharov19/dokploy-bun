@@ -89,13 +89,16 @@ export const guardedLookup: LookupFunction = (hostname, options, callback) => {
 
 const guardedAgent = new Agent({ connect: { lookup: guardedLookup } });
 
-export const providerFetch = async (url: string, init: RequestInit = {}) => {
-	assertNotBlockedEndpoint(url);
+// Asserted rather than annotated: under bun-types `typeof fetch` also carries
+// `fetch.preconnect`, which a plain wrapper does not have.
+export const guardedFetch = (async (input, init) => {
+	assertNotBlockedEndpoint(
+		input instanceof Request ? input.url : String(input),
+	);
 	try {
-		return await fetch(url, {
+		return await fetch(input, {
 			...init,
 			redirect: "error",
-			signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
 			// @ts-expect-error Node's fetch accepts an undici dispatcher, but lib.dom's RequestInit doesn't declare it.
 			dispatcher: guardedAgent,
 		});
@@ -105,4 +108,10 @@ export const providerFetch = async (url: string, init: RequestInit = {}) => {
 		}
 		throw error;
 	}
-};
+}) as typeof fetch;
+
+export const providerFetch = (url: string, init: RequestInit = {}) =>
+	guardedFetch(url, {
+		...init,
+		signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
+	});

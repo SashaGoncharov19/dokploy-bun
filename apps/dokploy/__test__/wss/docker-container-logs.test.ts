@@ -11,6 +11,7 @@ import {
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import * as serverModule from "@dokploy/server";
+import * as ssh2Module from "ssh2";
 import WebSocket from "ws";
 import * as authorizeModule from "@/server/wss/authorize";
 import * as ownershipModule from "@/server/wss/container-ownership";
@@ -22,18 +23,23 @@ const actual = {
 	authorize: { ...authorizeModule },
 	ownership: { ...ownershipModule },
 	pty: { ...ptyModule },
+	ssh2: { ...ssh2Module },
 };
 
 // The fork runs the log stream through spawnPty (Bun.spawn with a terminal)
 // rather than node-pty, so that is the seam to stub.
 const mockSpawn = jest.fn();
 const mockBelongs = jest.fn();
+const mockFindServer = jest.fn();
+const mockSshClient = jest.fn();
 
 mock.module("@/server/wss/pty", () => ({ ...actual.pty, spawnPty: mockSpawn }));
+mock.module("ssh2", () => ({ ...actual.ssh2, Client: mockSshClient }));
 mock.module("@dokploy/server", () => ({
 	...actual.server,
+	isAuditStreamEnabled: () => false,
 	IS_CLOUD: false,
-	findServerById: jest.fn(),
+	findServerById: mockFindServer,
 	validateRequest: jest.fn(async () => ({
 		user: { id: "user-1" },
 		session: { activeOrganizationId: "org-1" },
@@ -50,6 +56,7 @@ mock.module("@/server/wss/container-ownership", () => ({
 
 afterAll(() => {
 	mock.module("@/server/wss/pty", () => actual.pty);
+	mock.module("ssh2", () => actual.ssh2);
 	mock.module("@dokploy/server", () => actual.server);
 	mock.module("@/server/wss/authorize", () => actual.authorize);
 	mock.module("@/server/wss/container-ownership", () => actual.ownership);
@@ -113,5 +120,37 @@ describe("docker container logs websocket", () => {
 			await closeCode("containerId=task1&runType=swarm&serviceId=svc-1"),
 		).toBeNull();
 		expect(mockSpawn).toHaveBeenCalled();
+	});
+
+	const leaveRightAway = async (query: string) => {
+		const ws = new WebSocket(`${base}?${query}`);
+		await new Promise((r) => ws.once("open", r));
+		ws.close();
+		await new Promise((r) => setTimeout(r, 400));
+	};
+
+	it("does not start docker logs when the browser leaves during the checks", async () => {
+		mockBelongs.mockImplementation(
+			() => new Promise((r) => setTimeout(() => r(true), 200)),
+		);
+		await leaveRightAway("containerId=task1&runType=swarm&serviceId=svc-1");
+		expect(mockSpawn).not.toHaveBeenCalled();
+	});
+
+	it("does not open the ssh session when the browser leaves first", async () => {
+		mockBelongs.mockResolvedValue(true);
+		mockFindServer.mockImplementation(
+			() =>
+				new Promise((r) =>
+					setTimeout(
+						() => r({ organizationId: "org-1", sshKeyId: "key-1" }),
+						200,
+					),
+				),
+		);
+		await leaveRightAway(
+			"containerId=task1&runType=swarm&serviceId=svc-1&serverId=srv-1",
+		);
+		expect(mockSshClient).not.toHaveBeenCalled();
 	});
 });

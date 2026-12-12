@@ -5,7 +5,9 @@ import { WebSocketServer } from "ws";
 import { canAccessDockerOverWss } from "./authorize";
 import { containerBelongsToService } from "./container-ownership";
 import { spawnPty } from "./pty";
+import { hasPlanOverWss } from "./plan";
 import {
+	auditWssConnection,
 	isValidContainerId,
 	isValidShell,
 	parseResizeMessage,
@@ -45,6 +47,11 @@ export const setupDockerContainerTerminalWebSocketServer = (
 			url.searchParams.get("rows"),
 		);
 		const { user, session } = await validateRequest(req);
+		auditWssConnection(ws, req, { user, session });
+		if (!(await hasPlanOverWss(user, session))) {
+			ws.close(4003, "Subscribe to a plan to use Dokploy");
+			return;
+		}
 
 		if (!containerId) {
 			ws.close(4000, "containerId not provided");
@@ -94,7 +101,10 @@ export const setupDockerContainerTerminalWebSocketServer = (
 				if (!server.sshKeyId)
 					throw new Error("No SSH key available for this server");
 
+				if (ws.readyState !== ws.OPEN) return;
+
 				const conn = new Client();
+				ws.once("close", () => conn.destroy());
 				let _stdout = "";
 				let _stderr = "";
 				conn
@@ -121,6 +131,7 @@ export const setupDockerContainerTerminalWebSocketServer = (
 								.on("close", (code: number, _signal: string) => {
 									ws.send(`\nContainer closed with code: ${code}\n`);
 									conn.end();
+									ws.close();
 								})
 								.on("data", (data: string) => {
 									_stdout += data.toString();
@@ -153,17 +164,11 @@ export const setupDockerContainerTerminalWebSocketServer = (
 									ws.send(errorMessage);
 								}
 							});
-
-							ws.on("close", () => {
-								stream.end();
-								// Ensure SSH connection is closed when WebSocket closes
-								conn.end();
-							});
 						});
 					})
 					.on("error", (err) => {
-						console.error("SSH connection error:", err);
 						if (ws.readyState === ws.OPEN) {
+							console.error("SSH connection error:", err);
 							ws.send(`SSH error: ${err.message}`);
 							ws.close();
 						}

@@ -12,7 +12,7 @@
 	"dependencies": {
 		"@dokploy/server": "workspace:*",
 		"@hono/zod-validator": "0.7.6",
-		"hono": "^4.13.5",
+		"hono": "^4.13.16",
 		"inngest": "3.54.0",
 		"pino": "9.4.0",
 		"pino-pretty": "11.2.2",
