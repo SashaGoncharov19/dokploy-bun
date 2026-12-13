@@ -34,7 +34,7 @@
     },
     "apps/dokploy": {
       "name": "dokploy",
-      "version": "0.31.12-bun.1",
+      "version": "0.31.12-bun.2",
       "dependencies": {
         "@ai-sdk/anthropic": "^3.0.44",
         "@ai-sdk/azure": "^3.0.30",

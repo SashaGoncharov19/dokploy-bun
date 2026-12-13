@@ -34,6 +34,7 @@
 		".docker",
 		"migration.ts",
 		"setup.ts",
-		"scripts/build-server.ts"
+		"scripts/build-server.ts",
+		"scripts/compress-assets.ts"
 	]
 }

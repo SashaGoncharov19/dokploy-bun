@@ -284,8 +284,12 @@ the "latest" flag — but anything that does sort tags will get this wrong.
   handlers formerly under `pages/api` in `server/routes`. No Next.js remains.
 - Two bundles, two builders: `build:ui` (Vite) emits `dist/client` and a self-contained
   SSR bundle in `dist/server`; `build:server` (`Bun.build`) emits `dist-server`, which
-  loads the SSR bundle at runtime. Only the app's `dependencies` may stay external in
-  `dist-server`: the image prunes everything else.
+  loads the SSR bundle at runtime. Both are self-contained: the image ships **no
+  `node_modules`**, so nothing may stay external. Anything a dependency loads from
+  disk at runtime has to be copied into the image explicitly; native addons are
+  handled by `Bun.build`, which places the `.node` files next to the bundle.
+- `build:ui` also writes `.br`/`.gz` siblings for the client assets
+  (`scripts/compress-assets.ts`), which `server/static.ts` serves by `Accept-Encoding`.
 - tRPC v11 + drizzle + better-auth. Routers live in `apps/dokploy/server/api/routers/`;
   `proprietary/` holds the formerly-licensed ones.
 - Drizzle migrations are generated, never hand-written:

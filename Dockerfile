@@ -23,44 +23,16 @@ RUN --mount=type=cache,id=bun,target=/root/.bun/install/cache bun install --froz
 ENV NODE_ENV=production
 RUN bun run --filter dokploy build
 
-# node_modules is 71% of this image, and a good slice of it cannot run here.
-# Pruned after the build, so nothing above is affected:
-#   - devDependencies (biome ~114MB, typescript, vite, the UI libraries the
-#     self-contained SSR bundle already inlines, vitest, drizzle-kit)
-#   - musl builds of swc and biome: this image is Debian/glibc, so they are dead
-#     weight that will never be loaded
-#   - the prisma/effect chain, pulled in as optionalDependencies of
-#     @better-auth/prisma-adapter. This fork uses drizzle; prisma is imported
-#     nowhere.
-# `bun install --production` on its own removes almost nothing here - it does not
-# prune an existing node_modules - so the dead weight is named explicitly.
-RUN bun install --production \
-    && find node_modules/.bun -maxdepth 1 \( \
-         `# musl builds: this image is Debian/glibc, they can never load` \
-         -name '*musl*' \
-         `# prisma chain, an optionalDependency of @better-auth/prisma-adapter;` \
-         `# this fork uses drizzle and imports prisma nowhere` \
-         -o -name 'prisma@*' -o -name '@prisma*' -o -name 'effect@*' \
-         `# build-time only: linter, compiler, bundler, test runner` \
-         -o -name '@biomejs*' -o -name 'typescript@*' -o -name '@typescript*' \
-         -o -name 'rolldown@*' -o -name '@rolldown*' \
-         -o -name 'vitest@*' -o -name 'drizzle-kit@*' \
-         \) -exec rm -rf {} + 2>/dev/null || true
-
 FROM base AS dokploy
-# The workspace layout is preserved because node_modules uses relative symlinks
-# into ../../node_modules/.bun/*; flattening the app into /app would break every
-# one of them. /app is a symlink so existing paths keep working.
+# The bundles are self-contained (see apps/dokploy/scripts/build-server.ts), so
+# no node_modules is shipped. The workdir keeps its old path, and /app stays a
+# symlink to it, so paths that existing installs rely on keep working.
 WORKDIR /usr/src/app/apps/dokploy
 ENV NODE_ENV=production
 
 RUN apt-get update && apt-get install -y tini curl unzip zip apache2-utils iproute2 rsync git git-lfs \
  && git lfs install && rm -rf /var/lib/apt/lists/*
 
-COPY --from=build /usr/src/app/node_modules /usr/src/app/node_modules
-COPY --from=build /usr/src/app/package.json /usr/src/app/package.json
-COPY --from=build /usr/src/app/packages/server /usr/src/app/packages/server
-COPY --from=build /usr/src/app/apps/dokploy/node_modules ./node_modules
 # dist holds the Vite client assets and the SSR bundle, dist-server the API
 # server and the CLI entrypoints that load it.
 COPY --from=build /usr/src/app/apps/dokploy/dist ./dist

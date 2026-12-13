@@ -110,6 +110,14 @@ ship no `node_modules` at all. The web image does not shrink, and that is worth 
 plainly: its bulk is the Docker CLI, nixpacks, railpack and buildpacks, which a runtime
 swap cannot touch.
 
+Since the move to TanStack Start the web server is a self-contained bundle too, and
+the web image no longer ships `node_modules`. Measured on disk, its JavaScript payload
+went from 894MB (a 12MB bundle plus 882MB of `node_modules`, about 300MB of it a Next.js
+install arriving as an optional peer of `better-auth`) to a 51MB bundle. The same
+change brought the server to ready in ~680ms instead of ~880ms, at ~186MB idle instead
+of ~207MB. The panel's static assets are precompressed with brotli and gzip at build
+time, which takes a cold login page from 1.7MB to 377KB over the wire.
+
 Removed along the way: `tsx`, `esbuild`, `rimraf`, `tsc-alias`, `node-pty`, `bcrypt`,
 `postgres.js`, `@hono/node-server`, `redis`, `ioredis`. Two native modules became
 built-in APIs — `node-pty` → `Bun.Terminal`, `bcrypt` → `Bun.password` — and existing
@@ -133,7 +141,7 @@ and logs, server terminal, deployment console, monitoring, drawer logs), registr
 the migration chain, and real workloads — a multi-service Compose stack and a Gitea
 instance, both deployed and serving.
 
-The test suite — 2,347 tests, 1,029 of them on `bun test` and 1,318 still on vitest — passes
+The test suite — 2,382 tests, 1,038 of them on `bun test` and 1,344 still on vitest — passes
 in CI on both runners.
 
 Known gaps are listed honestly in
