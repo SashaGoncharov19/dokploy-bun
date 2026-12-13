@@ -1,11 +1,12 @@
-import posthog from "posthog-js";
+import { getPostHog } from "~/lib/posthog";
 
 // posthog-js is only initialised on Dokploy Cloud, so this is a no-op elsewhere.
 export const trackOnboarding = (
 	event: string,
 	properties?: Record<string, string>,
 ) => {
-	if (posthog.__loaded) {
+	const posthog = getPostHog();
+	if (posthog?.__loaded) {
 		posthog.capture(event, properties);
 	}
 };
