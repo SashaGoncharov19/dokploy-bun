@@ -3,69 +3,19 @@
 // `vite build` into dist/client and dist/server; server.ts loads that SSR bundle
 // at runtime from ../dist/server/server.js, so it lands in dist-server/ next to it.
 //
+// Nothing is external. Upstream keeps the app's dependencies out of the bundle
+// and ships node_modules with them; here the image ships no node_modules at all,
+// like the api and schedules images. That drops ~880MB, about 300MB of it a
+// Next.js install that only arrives as an optional peer of better-auth. Native
+// addons (ssh2's sshcrypto, cpu-features) are copied next to the bundle by
+// Bun.build and loaded from there.
+//
 // No build-time env inlining: Bun reads .env itself, and the Docker image ships
 // one at runtime.
 //
 // Excluded from tsconfig.json like migration.ts and setup.ts, so Bun globals do
 // not leak into the app's type program (pulling in bun-types globally rewrites
 // `fetch` and breaks the test suite's fetch mocks).
-
-import fs from "node:fs";
-import path from "node:path";
-import type { BunPlugin } from "bun";
-
-const appDir = path.resolve(import.meta.dir, "..");
-
-const runtimeDependencies = new Set(
-	Object.keys(
-		JSON.parse(fs.readFileSync(path.join(appDir, "package.json"), "utf8"))
-			.dependencies ?? {},
-	),
-);
-
-const isBare = (specifier: string) =>
-	!specifier.startsWith(".") &&
-	!path.isAbsolute(specifier) &&
-	!specifier.startsWith("node:") &&
-	!specifier.startsWith("bun:") &&
-	!specifier.startsWith("@/") &&
-	!specifier.startsWith("~/") &&
-	!specifier.startsWith("@dokploy/server");
-
-const packageName = (specifier: string) =>
-	specifier.startsWith("@")
-		? specifier.split("/").slice(0, 2).join("/")
-		: (specifier.split("/")[0] ?? specifier);
-
-const resolveFrom = (specifier: string, dir: string) => {
-	try {
-		return fs.realpathSync(Bun.resolveSync(specifier, dir));
-	} catch {
-		return null;
-	}
-};
-
-// Bun installs isolated: the bundle in dist-server/ resolves bare imports from
-// this app's node_modules only, and the image keeps just its `dependencies`.
-// So exactly those stay external and everything else is bundled - the same rule
-// as upstream's esbuild plugin. A dependency is bundled too when the importing
-// workspace (packages/server) resolves a different copy than this app would, so
-// it runs against the same version as in development.
-const externalizeRuntimeDependencies: BunPlugin = {
-	name: "externalize-runtime-dependencies",
-	setup(build) {
-		build.onResolve({ filter: /.*/ }, (args) => {
-			if (!isBare(args.path) || !args.importer) return undefined;
-			if (!runtimeDependencies.has(packageName(args.path))) return undefined;
-			const fromImporter = resolveFrom(args.path, path.dirname(args.importer));
-			const fromApp = resolveFrom(args.path, appDir);
-			if (fromImporter === null || fromImporter === fromApp) {
-				return { path: args.path, external: true };
-			}
-			return undefined;
-		});
-	},
-};
 
 const output = await Bun.build({
 	entrypoints: [
@@ -84,7 +34,6 @@ const output = await Bun.build({
 	splitting: true,
 	minify: true,
 	sourcemap: "external",
-	plugins: [externalizeRuntimeDependencies],
 	// Bun.build inlines the build machine's NODE_ENV by default, folding
 	// server.ts's `isProd` to false in any build not run under NODE_ENV=production.
 	// The runtime decides instead, as it does under node.
