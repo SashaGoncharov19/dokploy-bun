@@ -7,7 +7,7 @@
 	"scripts": {
 		"dev": "bun --bun server/dev.mjs",
 		"build": "bun run build:ui && bun run build:server",
-		"build:ui": "NODE_ENV=production bun --bun vite build",
+		"build:ui": "NODE_ENV=production bun --bun vite build && bun scripts/compress-assets.ts",
 		"build:server": "bun scripts/build-server.ts",
 		"start": "bun dist-server/migration.mjs && NODE_ENV=production bun dist-server/server.mjs",
 		"setup": "bun setup.ts && sleep 5 && bun run migration:run",

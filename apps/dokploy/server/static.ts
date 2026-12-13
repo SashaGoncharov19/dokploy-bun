@@ -25,6 +25,20 @@ const MIME_TYPES: Record<string, string> = {
 	".webmanifest": "application/manifest+json",
 };
 
+// Siblings written at build time by scripts/compress-assets.ts, in order of preference.
+const PRECOMPRESSED = [
+	["br", ".br"],
+	["gzip", ".gz"],
+] as const;
+
+const acceptsEncoding = (header: string | undefined, encoding: string) =>
+	(header ?? "").split(",").some((part) => {
+		const [name, ...params] = part.trim().split(";");
+		if (name?.trim().toLowerCase() !== encoding) return false;
+		const q = params.find((param) => param.trim().startsWith("q="));
+		return !q || Number(q.trim().slice(2)) > 0;
+	});
+
 export const createStaticHandler = (distDir: string) => {
 	return (req: IncomingMessage, res: ServerResponse, url: URL) => {
 		if (req.method !== "GET" && req.method !== "HEAD") {
@@ -47,12 +61,21 @@ export const createStaticHandler = (distDir: string) => {
 		const cacheControl = pathname.startsWith("/assets/")
 			? "public, max-age=31536000, immutable"
 			: "public, max-age=0, must-revalidate";
+		const variant = PRECOMPRESSED.find(
+			([encoding, suffix]) =>
+				acceptsEncoding(req.headers["accept-encoding"], encoding) &&
+				fs.existsSync(filePath + suffix),
+		);
+		const servedPath = variant ? filePath + variant[1] : filePath;
 		res.writeHead(200, {
 			"content-type":
 				MIME_TYPES[path.extname(filePath).toLowerCase()] ??
 				"application/octet-stream",
 			"cache-control": cacheControl,
+			"content-length": fs.statSync(servedPath).size,
+			vary: "accept-encoding",
+			...(variant ? { "content-encoding": variant[0] } : {}),
 		});
-		fs.createReadStream(filePath).pipe(res);
+		fs.createReadStream(servedPath).pipe(res);
 	};
 };
