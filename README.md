@@ -141,7 +141,7 @@ and logs, server terminal, deployment console, monitoring, drawer logs), registr
 the migration chain, and real workloads — a multi-service Compose stack and a Gitea
 instance, both deployed and serving.
 
-The test suite — 2,382 tests, 1,038 of them on `bun test` and 1,344 still on vitest — passes
+The test suite — 2,487 tests, 1,040 of them on `bun test` and 1,447 still on vitest — passes
 in CI on both runners.
 
 Known gaps are listed honestly in

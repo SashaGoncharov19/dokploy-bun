@@ -133,8 +133,10 @@ const findAgentSource = async (token: string): Promise<AgentSource | null> => {
 		}
 	}
 
+	// drizzle's bun-sql driver stores jsonb as a JSON-encoded string, on which
+	// ->> yields NULL. #>> '{}' unwraps it, and leaves real objects unchanged.
 	const match = await db.query.server.findFirst({
-		where: sql`${server.agentConfig} ->> 'token' = ${token}`,
+		where: sql`(${server.agentConfig} #>> '{}')::jsonb ->> 'token' = ${token}`,
 	});
 	if (!match) return null;
 	return {
