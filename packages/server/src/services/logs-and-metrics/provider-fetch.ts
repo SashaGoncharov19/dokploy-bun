@@ -2,6 +2,7 @@ import { type LookupAddress, lookup } from "node:dns";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { IS_CLOUD } from "@dokploy/server/constants";
 import { Agent } from "undici";
+import { pinnedFetch } from "./pinned-fetch";
 
 export const PROVIDER_REQUEST_TIMEOUT_MS = 15_000;
 
@@ -96,6 +97,13 @@ export const guardedFetch = (async (input, init) => {
 		input instanceof Request ? input.url : String(input),
 	);
 	try {
+		if (process.versions.bun) {
+			return await pinnedFetch(
+				input,
+				{ ...init, redirect: "error" },
+				guardedLookup,
+			);
+		}
 		return await fetch(input, {
 			...init,
 			redirect: "error",
