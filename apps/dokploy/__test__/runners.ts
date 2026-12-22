@@ -33,6 +33,7 @@ export const BUN_DIRS = [
 // instead of timing it out (Bun 1.3.11, 1.3.14 and 1.4.2 alike), so a
 // regression would hang CI rather than fail it. vitest fails it in 5s.
 export const BUN_FILES = [
+	"__test__/logs-and-metrics/pinned-fetch.test.ts",
 	"__test__/ownership/ownership-transfer-router.test.ts",
 	"__test__/utils/backups.test.ts",
 	"__test__/utils/hostname-validation.test.ts",
