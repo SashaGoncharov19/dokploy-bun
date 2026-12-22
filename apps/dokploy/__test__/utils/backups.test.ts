@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { apiCreateBackup } from "@dokploy/server/db/schema";
 import * as destinationService from "@dokploy/server/services/destination";
+import * as webServerSettingsService from "@dokploy/server/services/web-server-settings";
 import { keepLatestNBackups } from "@dokploy/server/utils/backups";
 import {
 	getBackupFileName,
@@ -27,17 +28,26 @@ import { getRestoreCommand } from "@dokploy/server/utils/restore/utils";
 // Snapshot before mocking: mock.module is process-global under bun test, so the
 // real module goes back in afterAll.
 const actualDestinationService = { ...destinationService };
+const actualWebServerSettingsService = { ...webServerSettingsService };
 const findDestinationByIdMock = jest.fn();
 
 mock.module("@dokploy/server/services/destination", () => ({
 	...actualDestinationService,
 	findDestinationById: findDestinationByIdMock,
 }));
+mock.module("@dokploy/server/services/web-server-settings", () => ({
+	...actualWebServerSettingsService,
+	getWebServerSettings: async () => null,
+}));
 
 afterAll(() => {
 	mock.module(
 		"@dokploy/server/services/destination",
 		() => actualDestinationService,
+	);
+	mock.module(
+		"@dokploy/server/services/web-server-settings",
+		() => actualWebServerSettingsService,
 	);
 });
 

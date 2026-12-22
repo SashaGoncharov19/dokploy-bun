@@ -34,7 +34,7 @@ that is invisible at the time you make them.
 | `apps/api` | Hono HTTP API | Bun |
 | `apps/schedules` | Hono + BullMQ scheduler | Bun |
 | `packages/server` | Shared domain logic, drizzle schema, docker/ssh/traefik utils | source-only, no build |
-| `apps/monitoring` | **Go service — not part of the Bun migration, do not touch** | Go |
+| `apps/agent` | **Go monitoring agent — not part of the Bun migration, do not touch** | Go |
 
 `packages/server` is consumed **as TypeScript source**. It has no build step and no `dist/`.
 Never reintroduce one, and never write a script that mutates its `package.json`
@@ -298,7 +298,7 @@ the "latest" flag — but anything that does sort tags will get this wrong.
 
 ## Don't
 
-- Don't touch `apps/monitoring` (Go).
+- Don't touch `apps/agent` (Go).
 - Don't add a build step to `packages/server`.
 - Don't reintroduce `pnpm-lock.yaml`, `pnpm-workspace.yaml`, or `.nvmrc`. All three are
   gone; the last one to go was a stray `pnpm-lock.yaml` under
