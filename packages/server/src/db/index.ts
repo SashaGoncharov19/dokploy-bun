@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { type BunSQLDatabase, drizzle } from "drizzle-orm/bun-sql";
 import { dbUrl } from "./constants";
 import * as schema from "./schema";
+import "./text-params";
 
 export { and, eq };
 export * from "./schema";
