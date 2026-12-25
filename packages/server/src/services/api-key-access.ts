@@ -157,7 +157,7 @@ export const assertCanGrantApiKeyAccess = async (
 		throw new TRPCError({
 			code: "FORBIDDEN",
 			message:
-				"Custom roles on API keys require an enterprise license and an owner or admin",
+				"Custom roles on API keys require an existing role and an owner or admin",
 		});
 	}
 	const { resources } = access;

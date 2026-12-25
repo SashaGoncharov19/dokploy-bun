@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	profile: null as null | { name: string; limits: Record<string, unknown> },
-	licensed: true,
 	canOverride: false,
+	updated: null as null | Record<string, unknown>,
 }));
 
 vi.mock("@dokploy/server/db", () => ({
@@ -15,11 +15,16 @@ vi.mock("@dokploy/server/db", () => ({
 			},
 			resourceLimitProfile: { findFirst: async () => mocks.profile },
 		},
+		update: () => ({
+			set: (values: Record<string, unknown>) => {
+				mocks.updated = values;
+				return { where: () => ({ returning: async () => [values] }) };
+			},
+		}),
 	},
 }));
-vi.mock("@dokploy/server/services/proprietary/license-key", () => ({
-	hasValidLicense: async () => mocks.licensed,
-}));
+// license-key is deliberately not mocked: limits apply without a license in this
+// fork, and the fork's own hasValidLicense is what decides it.
 vi.mock("@dokploy/server/services/permission", () => ({
 	hasPermission: async () => mocks.canOverride,
 	checkPermission: async () => undefined,
@@ -33,6 +38,7 @@ import {
 	computeSwarmResources,
 	readContainerLimits,
 	resolveEffectiveResources,
+	setResourceLimitsOverride,
 } from "@dokploy/server/services/resource-limit-profile";
 
 const GB = 1024 * 1024 * 1024;
@@ -46,8 +52,8 @@ const ctx = {
 
 beforeEach(() => {
 	mocks.profile = null;
-	mocks.licensed = true;
 	mocks.canOverride = false;
+	mocks.updated = null;
 });
 
 describe("applyProfileLimits", () => {
@@ -141,14 +147,13 @@ describe("resolveEffectiveResources", () => {
 		override: false,
 	};
 
-	it("ignores profiles without a license", async () => {
+	it("applies the local server profile without a license key", async () => {
 		mocks.profile = {
 			name: "XL",
 			limits: { postgres: { memoryLimit: String(GB) } },
 		};
-		mocks.licensed = false;
 		const { resources } = await resolveEffectiveResources(input);
-		expect(resources.memoryLimit).toBe(String(4 * GB));
+		expect(resources.memoryLimit).toBe(String(GB));
 	});
 
 	it("ignores service types the profile does not set", async () => {
@@ -241,18 +246,6 @@ describe("assertResourceLimitsWrite", () => {
 		).rejects.toThrow(/set by an administrator/);
 	});
 
-	it("releases the override lock when the license lapses", async () => {
-		mocks.licensed = false;
-		await expect(
-			assertResourceLimitsWrite(
-				ctx,
-				"postgres",
-				{ ...current, resourceLimitsOverride: true },
-				{ memoryLimit: String(512 * MB) },
-			),
-		).resolves.toBeUndefined();
-	});
-
 	it("lets roles with the override permission write anything", async () => {
 		mocks.canOverride = true;
 		await expect(
@@ -260,6 +253,23 @@ describe("assertResourceLimitsWrite", () => {
 				memoryLimit: String(8 * GB),
 			}),
 		).resolves.toBeUndefined();
+	});
+});
+
+describe("setResourceLimitsOverride", () => {
+	it("stores a compose ceiling without a license key", async () => {
+		await setResourceLimitsOverride(ctx, {
+			id: "compose-1",
+			type: "compose",
+			enabled: true,
+			memoryLimit: String(2 * GB),
+			cpuLimit: null,
+		});
+		expect(mocks.updated).toEqual({
+			resourceLimitsOverride: true,
+			overrideMemoryLimit: String(2 * GB),
+			overrideCpuLimit: null,
+		});
 	});
 });
 

@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	member: {} as Record<string, unknown>,
-	isLicensed: false,
 	customRoles: [] as { id: string; role: string; permission: string }[],
 }));
 
@@ -33,10 +32,6 @@ vi.mock("@dokploy/server/db", () => ({
 			gitProvider: { findMany: vi.fn(async () => []) },
 		},
 	},
-}));
-
-vi.mock("@dokploy/server/services/proprietary/license-key", () => ({
-	hasValidLicense: vi.fn(async () => mocks.isLicensed),
 }));
 
 const { assertCanGrantApiKeyAccess, restrictApiKey, runWithApiKey } =
@@ -82,7 +77,6 @@ const customAccess = (capabilities: Record<string, boolean>) =>
 
 beforeEach(() => {
 	setOwner("owner");
-	mocks.isLicensed = false;
 	mocks.customRoles = [];
 });
 
@@ -165,7 +159,6 @@ describe("custom role API keys", () => {
 	};
 
 	beforeEach(() => {
-		mocks.isLicensed = true;
 		mocks.customRoles = [
 			{
 				id: "role-1",
@@ -173,6 +166,14 @@ describe("custom role API keys", () => {
 				permission: JSON.stringify({ deployment: ["create"] }),
 			},
 		];
+	});
+
+	// license-key is deliberately not mocked: this fork grants custom roles to
+	// every installation, and the fork's own hasValidLicense is what decides it.
+	it("can be granted by an owner without a license key", async () => {
+		await expect(
+			assertCanGrantApiKeyAccess(mocks.member as never, access),
+		).resolves.toBeUndefined();
 	});
 
 	it("get exactly the role's permissions", async () => {
@@ -183,7 +184,6 @@ describe("custom role API keys", () => {
 	});
 
 	it.each([
-		["the license expires", () => (mocks.isLicensed = false)],
 		["the role is deleted", () => (mocks.customRoles = [])],
 		["the owner is demoted", () => setOwner("member")],
 	])("stop working when %s", async (_, change) => {
@@ -191,7 +191,7 @@ describe("custom role API keys", () => {
 		expect(await restrict(access)).toBeNull();
 		await expect(
 			assertCanGrantApiKeyAccess(mocks.member as never, access),
-		).rejects.toThrow(/enterprise license/);
+		).rejects.toThrow(/existing role and an owner or admin/);
 	});
 });
 
