@@ -72,6 +72,7 @@ export const DockerTerminalModal = ({
 	const handleConfirm = () => {
 		setConfirmDialogOpen(false);
 		setMainDialogOpen(false);
+		setContainerId(undefined);
 	};
 
 	const handleCancel = () => {
@@ -79,10 +80,12 @@ export const DockerTerminalModal = ({
 	};
 
 	useEffect(() => {
-		if (data && data?.length > 0) {
-			setContainerId(data[0]?.containerId);
+		// Refetches on window focus must not move an open shell to another
+		// container, not even when its own container is gone.
+		if (!isFetching && data && data?.length > 0) {
+			setContainerId((current) => current ?? data[0]?.containerId);
 		}
-	}, [data]);
+	}, [data, isFetching]);
 
 	return (
 		<Dialog open={mainDialogOpen} onOpenChange={handleMainDialogOpenChange}>

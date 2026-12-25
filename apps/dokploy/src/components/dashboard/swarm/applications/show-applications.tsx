@@ -69,6 +69,7 @@ export const ShowNodeApplications = ({ serverId }: Props) => {
 
 		return appDetails.map((detail) => ({
 			...app,
+			taskId: detail.ID,
 			CurrentState: detail.CurrentState,
 			DesiredState: detail.DesiredState,
 			Error: detail.Error,
@@ -91,7 +92,11 @@ export const ShowNodeApplications = ({ serverId }: Props) => {
 					<DialogTitle>Services</DialogTitle>
 				</DialogHeader>
 				<div className="max-h-[80vh]">
-					<DataTable columns={columns} data={combinedData ?? []} />
+					<DataTable
+						columns={columns}
+						data={combinedData ?? []}
+						getRowId={(row) => `${row.ID}-${row.taskId}`}
+					/>
 				</div>
 			</DialogContent>
 		</Dialog>

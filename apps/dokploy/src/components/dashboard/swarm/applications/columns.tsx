@@ -22,6 +22,7 @@ export interface ApplicationList {
 	Error: string;
 	Node: string;
 	serverId: string;
+	taskId?: string;
 }
 
 export const columns: ColumnDef<ApplicationList>[] = [

@@ -91,6 +91,9 @@ export const ShowContainers = ({ serverId }: Props) => {
 	const table = useReactTable({
 		data: data ?? [],
 		columns,
+		// The list is polled: keyed by index, an open row dialog would switch to
+		// another container when the rows shift.
+		getRowId: (row) => row.containerId,
 		onSortingChange: setSorting,
 		onColumnFiltersChange: setColumnFilters,
 		getCoreRowModel: getCoreRowModel(),

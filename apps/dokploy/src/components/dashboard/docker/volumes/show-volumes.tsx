@@ -287,6 +287,7 @@ export const ShowVolumes = ({ serverId }: Props) => {
 	const table = useReactTable({
 		data: filteredData,
 		columns,
+		getRowId: (row) => row.Name,
 		state: {
 			sorting,
 			pagination,

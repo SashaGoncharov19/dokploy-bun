@@ -21,6 +21,7 @@ import {
 } from "~/components/ui/select";
 import { api } from "~/utils/api";
 import { badgeStateColor } from "../../application/logs/show";
+import { resolveContainerSelection } from "../../docker/logs/utils";
 
 export const DockerLogsId = lazy(() =>
 	import("~/components/dashboard/docker/logs/docker-logs-id").then((e) => ({
@@ -56,7 +57,7 @@ export const ShowModalLogs = ({
 
 	useEffect(() => {
 		if (data && data?.length > 0) {
-			setContainerId(data[0]?.containerId);
+			setContainerId((current) => resolveContainerSelection(current, data));
 		}
 	}, [data]);
 	return (
