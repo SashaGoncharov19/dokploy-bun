@@ -142,6 +142,7 @@ export const Header = () => {
 	const { data: activeOrganization } = api.organization.active.useQuery();
 	const { data: isCloud } = api.settings.isCloud.useQuery();
 	const { data: permissions } = api.user.getPermissions.useQuery();
+	const { data: version } = api.settings.getDokployVersion.useQuery();
 	const { config: whitelabeling } = useWhitelabeling();
 	const canSeeInfrastructure = !!(
 		permissions?.docker.read ||
@@ -504,6 +505,13 @@ export const Header = () => {
 							<LogOut className="text-muted-foreground" />
 							Log out
 						</DropdownMenuItem>
+						{(whitelabeling?.footerText || version) && (
+							<p className="px-1.5 pt-1 pb-1.5 text-xs text-muted-foreground">
+								{[whitelabeling?.footerText, version]
+									.filter(Boolean)
+									.join(" · ")}
+							</p>
+						)}
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</div>

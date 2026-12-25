@@ -99,7 +99,7 @@ export const DockerTerminal: React.FC<Props> = ({
 
 	return hasContainer ? (
 		<TerminalWindow
-			className="mt-4 h-[460px]"
+			className="mt-4 h-[60vh] min-h-[420px]"
 			title={
 				<>
 					<span className="text-zinc-200">{containerId.slice(0, 12)}</span>
