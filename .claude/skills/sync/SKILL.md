@@ -73,7 +73,25 @@ is correct - and `utils/remote-stream.test.ts` is the one file: when a piped-chi
 test's promise never settles, `bun test` spins instead of timing out (see
 CLAUDE.md, Tests), so `utils` is listed per file in both runner lists. Do not port it.
 
-## 5. Verify, then open the PR
+## 5. Check that upstream's migrations will run
+
+A migration runs only if `apps/dokploy/drizzle/meta/_journal.json` lists it. A
+`.sql` file without an entry is skipped in silence: the server starts, then
+fails on the missing column. The journal is merged as text (`.gitattributes`),
+so upstream's new entries are normally appended for you. If it conflicts, keep
+every entry from both sides, with `tag` and `when` exactly as upstream has them.
+Our `idx` runs one ahead of upstream's in 0186-0212 because of the fork's own
+`0186_backfill_accessed_servers`; drizzle does not read it when migrating.
+
+```bash
+cd apps/dokploy && bun test ./__test__/server/migrations-journal.test.ts
+```
+
+`when` has to keep increasing. Drizzle skips every entry that is not newer than
+the last one applied, so a fork migration dated after upstream's next one would
+hide it from existing installations.
+
+## 6. Verify, then open the PR
 
 ```bash
 bun install                      # if any package.json changed
@@ -89,7 +107,7 @@ often adds tests, so a rising total is normal and a falling one is not.
 Open the PR describing **what conflicted and how it was resolved**, not just
 that a merge happened. Wait for green CI, then merge.
 
-## 6. Only if asked
+## 7. Only if asked
 
 `main` is the stable channel. Fast-forwarding it publishes `latest` and a
 version tag, which changes what users' update button offers. That is a release
