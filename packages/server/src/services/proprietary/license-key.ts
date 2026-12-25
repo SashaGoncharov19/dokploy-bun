@@ -33,3 +33,7 @@ export const resolveOrganizationDefaultRole = async (
 
 	return defaultRole;
 };
+
+// Licensing is removed, so this never withholds anything. It exists only for the
+// upstream call sites that still ask; drop it together with the last of them.
+export const hasValidLicense = async (_organizationId: string) => true;

@@ -11,6 +11,7 @@ import * as adminService from "@dokploy/server/services/admin";
 import * as applicationService from "@dokploy/server/services/application";
 import { deployApplication } from "@dokploy/server/services/application";
 import * as deploymentService from "@dokploy/server/services/deployment";
+import * as resourceLimitProfile from "@dokploy/server/services/resource-limit-profile";
 import * as rollbacksService from "@dokploy/server/services/rollbacks";
 import * as builders from "@dokploy/server/utils/builders";
 import * as buildError from "@dokploy/server/utils/notifications/build-error";
@@ -26,6 +27,7 @@ const actual = {
 	adminService: { ...adminService },
 	applicationService: { ...applicationService },
 	deploymentService: { ...deploymentService },
+	resourceLimitProfile: { ...resourceLimitProfile },
 	rollbacksService: { ...rollbacksService },
 	builders: { ...builders },
 	buildError: { ...buildError },
@@ -98,8 +100,14 @@ mock.module("@dokploy/server/services/admin", () => ({
 	getDokployUrl: getDokployUrlMock,
 }));
 
+mock.module("@dokploy/server/services/resource-limit-profile", () => ({
+	...actual.resourceLimitProfile,
+	resolveServiceResources: jest.fn().mockResolvedValue({ adjustments: [] }),
+}));
+
 mock.module("@dokploy/server/services/deployment", () => ({
 	...actual.deploymentService,
+	appendDeploymentLog: jest.fn(),
 	createDeployment: createDeploymentMock,
 	updateDeploymentStatus: updateDeploymentStatusMock,
 	updateDeployment: updateDeploymentMock,
@@ -314,6 +322,10 @@ afterAll(() => {
 	mock.module(
 		"@dokploy/server/services/rollbacks",
 		() => actual.rollbacksService,
+	);
+	mock.module(
+		"@dokploy/server/services/resource-limit-profile",
+		() => actual.resourceLimitProfile,
 	);
 	mock.module("@dokploy/server/utils/builders", () => actual.builders);
 	mock.module(

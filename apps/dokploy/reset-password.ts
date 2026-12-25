@@ -1,6 +1,7 @@
 import { findOwner, generateRandomPassword } from "@dokploy/server";
 import { db } from "@dokploy/server/db";
 import { account, user } from "@dokploy/server/db/schema";
+import { auditAccountEvent } from "@dokploy/server/services/proprietary/audit-log";
 import { and, eq } from "drizzle-orm";
 
 (async () => {
@@ -38,6 +39,15 @@ import { and, eq } from "drizzle-orm";
 			.returning({ id: account.id });
 
 		if (updated.length > 0) {
+			await auditAccountEvent(
+				{ userId },
+				{
+					action: "reset",
+					resourceType: "password",
+					resourceId: userId,
+					metadata: { method: "Server command line" },
+				},
+			);
 			console.log("Password reset successful");
 			console.log("New password: ", randomPassword.randomPassword);
 		} else {
