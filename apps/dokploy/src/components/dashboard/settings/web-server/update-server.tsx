@@ -126,7 +126,7 @@ export const UpdateServer = ({
 					</TooltipProvider>
 				)}
 			</DialogTrigger>
-			<DialogContent className="gap-0 p-0 sm:max-w-[520px]">
+			<DialogContent className="gap-0 p-0 sm:max-w-[600px]">
 				<DialogHeader className="gap-1.5 p-5 pb-4">
 					<DialogTitle>Web Server Update</DialogTitle>
 					<DialogDescription>
