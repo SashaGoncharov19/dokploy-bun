@@ -12,7 +12,7 @@ import {
 	useReactTable,
 	type VisibilityState,
 } from "@tanstack/react-table";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import React from "react";
 import { Button } from "~/components/ui/button";
 import {
@@ -34,11 +34,13 @@ import {
 interface DataTableProps<TData, TValue> {
 	columns: ColumnDef<TData, TValue>[];
 	data: TData[];
+	getRowId: (row: TData) => string;
 }
 
 export function DataTable<TData, TValue>({
 	columns,
 	data,
+	getRowId,
 }: DataTableProps<TData, TValue>) {
 	const [sorting, setSorting] = React.useState<SortingState>([]);
 	const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
@@ -55,6 +57,7 @@ export function DataTable<TData, TValue>({
 	const table = useReactTable({
 		data,
 		columns,
+		getRowId,
 		onSortingChange: setSorting,
 		onColumnFiltersChange: setColumnFilters,
 		getCoreRowModel: getCoreRowModel(),
@@ -177,6 +180,7 @@ export function DataTable<TData, TValue>({
 								onClick={() => table.previousPage()}
 								disabled={!table.getCanPreviousPage()}
 							>
+								<ChevronLeft />
 								Previous
 							</Button>
 							<Button
@@ -186,6 +190,7 @@ export function DataTable<TData, TValue>({
 								disabled={!table.getCanNextPage()}
 							>
 								Next
+								<ChevronRight />
 							</Button>
 						</div>
 					</div>

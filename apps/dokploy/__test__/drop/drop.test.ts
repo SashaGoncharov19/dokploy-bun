@@ -32,12 +32,6 @@ afterAll(() => {
 	mock.module("@dokploy/server/constants", () => actual);
 });
 
-if (typeof window === "undefined") {
-	const undici = require("undici");
-	globalThis.File = undici.File as any;
-	globalThis.FileList = undici.FileList as any;
-}
-
 const baseApp: ApplicationNested = {
 	railpackVersion: "0.15.4",
 	applicationId: "",
@@ -60,6 +54,7 @@ const baseApp: ApplicationNested = {
 	azureDevopsBuildPath: "/",
 	azureDevopsId: null,
 	previewRequireCollaboratorPermissions: false,
+	previewIsolatedVolumes: true,
 	giteaId: "",
 	giteaOwner: "",
 	giteaRepository: "",
@@ -143,7 +138,6 @@ const baseApp: ApplicationNested = {
 	dockerImage: null,
 	dropBuildPath: null,
 	environmentId: "",
-	enabled: null,
 	env: null,
 	icon: null,
 	healthCheckSwarm: null,
@@ -170,8 +164,6 @@ const baseApp: ApplicationNested = {
 	rollbackConfigSwarm: null,
 	security: [],
 	sourceType: "git",
-	subtitle: null,
-	title: null,
 	updateConfigSwarm: null,
 	username: null,
 	dockerContextPath: null,
@@ -179,6 +171,7 @@ const baseApp: ApplicationNested = {
 	stopGracePeriodSwarm: null,
 	shmSize: null,
 	ulimitsSwarm: null,
+	resourceLimitsOverride: false,
 };
 
 /**

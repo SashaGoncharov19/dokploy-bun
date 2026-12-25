@@ -11,6 +11,7 @@ node_modules
 .env.local
 .env.development.local
 .env.test.local
+.env.production
 .env.production.local
 # Created from apps/dokploy/.env.production.example by CI and by local docker
 # builds; the Dockerfile copies it. Never commit it - apps/dokploy/.gitignore

@@ -151,7 +151,8 @@ Two runners during the transition, both green in CI (PLAN §13):
 `bun run test` runs both. Both runners read `runners.ts` (`__test__/bun-test.ts`
 for bun, `vitest.config.ts` for vitest), so the two sets are complementary by
 construction. `*.real.test.ts` (Docker swarm, nixpacks, railpack) are left out of
-both and run under `bun run test:real`, its own CI job, as upstream does. **Porting a file or directory means adding it to `BUN_DIRS` or
+both and run only by hand, with `bun run test:real`: upstream dropped its CI job, this
+fork's workflow followed, and nothing runs them automatically. **Porting a file or directory means adding it to `BUN_DIRS` or
 `BUN_FILES`** (and dropping it from `VITEST_ONLY` if it is there).
 
 - `VITEST_ONLY` holds suites upstream added inside directories we run on bun.

@@ -9,8 +9,15 @@ import {
 	useReactTable,
 	type VisibilityState,
 } from "@tanstack/react-table";
-import { ChevronDown, Container, RefreshCw } from "lucide-react";
+import {
+	ChevronDown,
+	ChevronLeft,
+	ChevronRight,
+	Container,
+	RefreshCw,
+} from "lucide-react";
 import * as React from "react";
+import { EmptyState, ListLoader } from "~/components/shared/list-states";
 import { Button } from "~/components/ui/button";
 import {
 	Card,
@@ -41,6 +48,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "~/components/ui/table";
+import { cn } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/utils/api";
 import { columns } from "./columns";
 export type Container = NonNullable<
@@ -83,6 +91,9 @@ export const ShowContainers = ({ serverId }: Props) => {
 	const table = useReactTable({
 		data: data ?? [],
 		columns,
+		// The list is polled: keyed by index, an open row dialog would switch to
+		// another container when the rows shift.
+		getRowId: (row) => row.containerId,
 		onSortingChange: setSorting,
 		onColumnFiltersChange: setColumnFilters,
 		getCoreRowModel: getCoreRowModel(),
@@ -195,19 +206,19 @@ export const ShowContainers = ({ serverId }: Props) => {
 										</DropdownMenuContent>
 									</DropdownMenu>
 								</div>
-								<div className="rounded-md border">
+								<div
+									className={cn(
+										!isPending && !!data?.length && "rounded-md border",
+									)}
+								>
 									{isPending ? (
-										<div className="w-full flex-col gap-2 flex items-center justify-center h-[55vh]">
-											<span className="text-muted-foreground text-lg font-medium">
-												Loading...
-											</span>
-										</div>
+										<ListLoader />
 									) : data?.length === 0 ? (
-										<div className="flex-col gap-2 flex items-center justify-center h-[55vh]">
-											<span className="text-muted-foreground text-lg font-medium">
-												No results.
-											</span>
-										</div>
+										<EmptyState
+											icon={Container}
+											title="No containers"
+											description="Containers running on this server show up here."
+										/>
 									) : (
 										<Table>
 											<TableHeader>
@@ -249,17 +260,9 @@ export const ShowContainers = ({ serverId }: Props) => {
 													<TableRow>
 														<TableCell
 															colSpan={columns.length}
-															className="h-24 text-center"
+															className="h-24 text-center text-muted-foreground"
 														>
-															{isPending ? (
-																<div className="w-full flex-col gap-2 flex items-center justify-center h-[55vh]">
-																	<span className="text-muted-foreground text-lg font-medium">
-																		Loading...
-																	</span>
-																</div>
-															) : (
-																<>No results.</>
-															)}
+															No containers match these filters.
 														</TableCell>
 													</TableRow>
 												)}
@@ -276,6 +279,7 @@ export const ShowContainers = ({ serverId }: Props) => {
 												onClick={() => table.previousPage()}
 												disabled={!table.getCanPreviousPage()}
 											>
+												<ChevronLeft />
 												Previous
 											</Button>
 											<Button
@@ -285,6 +289,7 @@ export const ShowContainers = ({ serverId }: Props) => {
 												disabled={!table.getCanNextPage()}
 											>
 												Next
+												<ChevronRight />
 											</Button>
 										</div>
 									</div>

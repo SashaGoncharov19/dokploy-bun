@@ -62,9 +62,13 @@ export const spawnPty = (
 					listener(text);
 				}
 			},
-			exit(_terminal, exitCode: number) {
+			// The code passed here is the PTY's own status (0 on EOF, 1 on error), not
+			// the child's: `exit 7` would be reported as 1. This callback still says when
+			// all output has been delivered, which `proc.exited` alone does not.
+			async exit() {
+				const exitCode = await proc.exited;
 				for (const listener of exitListeners) {
-					listener(exitCode ?? 0);
+					listener(exitCode);
 				}
 			},
 		},

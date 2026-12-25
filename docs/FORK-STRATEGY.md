@@ -236,7 +236,7 @@ Generated artifacts should be regenerated on conflict, never hand-merged:
 ```gitattributes
 bun.lock            merge=ours linguist-generated=true
 openapi.json        merge=ours linguist-generated=true
-apps/dokploy/drizzle/meta/**  merge=ours linguist-generated=true
+apps/dokploy/drizzle/meta/*_snapshot.json  merge=ours linguist-generated=true
 ```
 
 `merge=ours` needs the driver registered once per clone:
@@ -248,11 +248,11 @@ git config merge.ours.driver true
 Then regenerate deliberately after every sync: `bun install`,
 `bun run generate:openapi`.
 
-⚠️ **Drizzle migrations are the exception that will bite.** `merge=ours` on
-`drizzle/meta/**` keeps *our* snapshot and discards upstream's — which is right for the
-snapshot but **not** for the migration SQL. If upstream added migrations, those `.sql`
-files must be taken and renumbered, or the schema silently diverges from the journal.
-Always review `apps/dokploy/drizzle/*.sql` by hand during a sync.
+⚠️ **The migration journal is deliberately not on that list.** `_journal.json` decides
+which migrations run. While `merge=ours` covered all of `drizzle/meta/**`, the v0.32.0
+sync took upstream's seven `.sql` files and dropped their journal entries without a
+conflict, so they would never have run. The journal is merged as text now, and
+`__test__/server/migrations-journal.test.ts` fails when a file has no entry.
 
 ---
 

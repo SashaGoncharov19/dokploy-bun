@@ -126,6 +126,11 @@ export const organizationRouter = createTRPCRouter({
 			with: {
 				members: {
 					where: eq(member.userId, ctx.user.id),
+					columns: {
+						accessedProjects: false,
+						accessedEnvironments: false,
+						accessedServices: false,
+					},
 				},
 			},
 		});
@@ -612,7 +617,7 @@ export const organizationRouter = createTRPCRouter({
 			// No resourceId: the invitation id is the sign-up token.
 			await audit(ctx, {
 				action: "create",
-				resourceType: "organization",
+				resourceType: "invitation",
 				resourceName: email,
 				metadata: { type: "inviteMember", role: input.role },
 			});
@@ -654,7 +659,7 @@ export const organizationRouter = createTRPCRouter({
 				.where(eq(invitation.id, input.invitationId));
 			await audit(ctx, {
 				action: "delete",
-				resourceType: "organization",
+				resourceType: "invitation",
 				resourceName: invitationResult.email,
 				metadata: { type: "removeInvitation" },
 			});

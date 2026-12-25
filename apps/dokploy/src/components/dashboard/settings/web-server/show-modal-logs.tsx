@@ -10,7 +10,6 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "~/components/ui/dialog";
-import { Label } from "~/components/ui/label";
 import {
 	Select,
 	SelectContent,
@@ -22,6 +21,7 @@ import {
 } from "~/components/ui/select";
 import { api } from "~/utils/api";
 import { badgeStateColor } from "../../application/logs/show";
+import { resolveContainerSelection } from "../../docker/logs/utils";
 
 export const DockerLogsId = lazy(() =>
 	import("~/components/dashboard/docker/logs/docker-logs-id").then((e) => ({
@@ -42,6 +42,7 @@ export const ShowModalLogs = ({
 	serverId,
 	type = "swarm",
 }: Props) => {
+	const [open, setOpen] = useState(false);
 	const { data, isPending } = api.docker.getContainersByAppLabel.useQuery(
 		{
 			appName,
@@ -49,26 +50,25 @@ export const ShowModalLogs = ({
 			type,
 		},
 		{
-			enabled: !!appName,
+			enabled: !!appName && open,
 		},
 	);
 	const [containerId, setContainerId] = useState<string | undefined>();
 
 	useEffect(() => {
 		if (data && data?.length > 0) {
-			setContainerId(data[0]?.containerId);
+			setContainerId((current) => resolveContainerSelection(current, data));
 		}
 	}, [data]);
 	return (
-		<Dialog>
+		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger asChild>{children}</DialogTrigger>
-			<DialogContent className="max-h-[85vh]  sm:max-w-7xl">
+			<DialogContent className="h-[85vh] overflow-hidden sm:max-w-7xl">
 				<DialogHeader>
-					<DialogTitle>View Logs</DialogTitle>
-					<DialogDescription>View the logs for {appName}</DialogDescription>
+					<DialogTitle>Logs</DialogTitle>
+					<DialogDescription>{appName}</DialogDescription>
 				</DialogHeader>
-				<div className="flex flex-col gap-4 pt-2.5">
-					<Label>Select a container to view logs</Label>
+				<div className="flex min-h-0 flex-1 flex-col gap-3">
 					<Select onValueChange={setContainerId} value={containerId}>
 						<SelectTrigger>
 							{isPending ? (
@@ -101,6 +101,7 @@ export const ShowModalLogs = ({
 						<DockerLogsId
 							containerId={containerId || ""}
 							serverId={serverId}
+							fill
 							runType="native"
 						/>
 					</Suspense>

@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import type React from "react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Badge } from "~/components/ui/badge";
@@ -45,19 +45,20 @@ export const DockerTerminalModal = ({
 	appType,
 	serviceId,
 }: Props) => {
-	const { data, isPending } = api.docker.getContainersByAppNameMatch.useQuery(
-		{
-			appName,
-			appType,
-			serverId,
-		},
-		{
-			enabled: !!appName,
-		},
-	);
-
 	const [containerId, setContainerId] = useState<string | undefined>();
 	const [mainDialogOpen, setMainDialogOpen] = useState(false);
+	const { data, isPending, isFetching } =
+		api.docker.getContainersByAppNameMatch.useQuery(
+			{
+				appName,
+				appType,
+				serverId,
+			},
+			{
+				enabled: !!appName && mainDialogOpen,
+				staleTime: 0,
+			},
+		);
 	const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
 
 	const handleMainDialogOpenChange = (open: boolean) => {
@@ -71,6 +72,7 @@ export const DockerTerminalModal = ({
 	const handleConfirm = () => {
 		setConfirmDialogOpen(false);
 		setMainDialogOpen(false);
+		setContainerId(undefined);
 	};
 
 	const handleCancel = () => {
@@ -78,10 +80,12 @@ export const DockerTerminalModal = ({
 	};
 
 	useEffect(() => {
-		if (data && data?.length > 0) {
-			setContainerId(data[0]?.containerId);
+		// Refetches on window focus must not move an open shell to another
+		// container, not even when its own container is gone.
+		if (!isFetching && data && data?.length > 0) {
+			setContainerId((current) => current ?? data[0]?.containerId);
 		}
-	}, [data]);
+	}, [data, isFetching]);
 
 	return (
 		<Dialog open={mainDialogOpen} onOpenChange={handleMainDialogOpenChange}>
@@ -91,9 +95,9 @@ export const DockerTerminalModal = ({
 				onEscapeKeyDown={(event) => event.preventDefault()}
 			>
 				<DialogHeader>
-					<DialogTitle>Docker Terminal</DialogTitle>
+					<DialogTitle>Terminal</DialogTitle>
 					<DialogDescription>
-						Easy way to access to docker container
+						Open a shell in one of this service's containers.
 					</DialogDescription>
 				</DialogHeader>
 				<Select onValueChange={setContainerId} value={containerId}>
@@ -128,25 +132,28 @@ export const DockerTerminalModal = ({
 					<Terminal
 						serverId={serverId || ""}
 						id="terminal"
-						containerId={containerId || "select-a-container"}
+						containerId={
+							isFetching ? undefined : containerId || "select-a-container"
+						}
 						serviceId={serviceId}
 					/>
 				</Suspense>
 				<Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
 					<DialogContent onEscapeKeyDown={(event) => event.preventDefault()}>
 						<DialogHeader>
-							<DialogTitle>
-								Are you sure you want to close the terminal?
-							</DialogTitle>
+							<DialogTitle>Close the terminal?</DialogTitle>
 							<DialogDescription>
-								By clicking the confirm button, the terminal will be closed.
+								The current shell session will end.
 							</DialogDescription>
 						</DialogHeader>
 						<DialogFooter>
-							<Button variant="outline" onClick={handleCancel}>
+							<Button variant="secondary" onClick={handleCancel}>
 								Cancel
 							</Button>
-							<Button onClick={handleConfirm}>Confirm</Button>
+							<Button onClick={handleConfirm}>
+								<X />
+								Close
+							</Button>
 						</DialogFooter>
 					</DialogContent>
 				</Dialog>

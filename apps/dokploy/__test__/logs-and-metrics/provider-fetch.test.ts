@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { fetch as undiciFetch } from "undici";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -142,9 +143,13 @@ describe("providerFetch — address checked at connect time", () => {
 	let server: Server;
 	let port: number;
 	let hostHeader: string | undefined;
+	const originalFetch = global.fetch;
 
 	beforeEach(async () => {
 		mocks.lookup.mockReset();
+		// undici 8's Agent only works with the fetch of Node 26, which bundles the
+		// same major. vitest runs on whatever Node the machine has, so use its own.
+		global.fetch = undiciFetch as unknown as typeof fetch;
 		hostHeader = undefined;
 		server = createServer((req, res) => {
 			hostHeader = req.headers.host;
@@ -157,6 +162,7 @@ describe("providerFetch — address checked at connect time", () => {
 	});
 
 	afterEach(async () => {
+		global.fetch = originalFetch;
 		await new Promise((resolve) => server.close(resolve));
 	});
 

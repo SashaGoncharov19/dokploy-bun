@@ -1,12 +1,13 @@
 import {
 	CONNECT_TOKEN_TTL_SECONDS,
 	checkAgentMetricsAccess,
-	deployAgent,
-	findAgentSettings,
+	checkServerConnection,
 	createConnectToken,
 	createSshKey,
 	defaultCommand,
 	deleteServer,
+	deployAgent,
+	findAgentSettings,
 	findCloudServerByServerId,
 	findCloudServerIds,
 	findPlanServersByUserId,
@@ -17,6 +18,7 @@ import {
 	getAgentContainerMetrics,
 	getAgentHostMetrics,
 	getAgentLatestContainers,
+	getAgentSendError,
 	getPostHogSessionId,
 	getPublicIpWithFallback,
 	getServicesByServerId,
@@ -51,11 +53,11 @@ import { audit } from "@/server/api/utils/audit";
 import {
 	apiCreateServer,
 	apiFindOneServer,
+	apiFindServerAgentConfig,
 	apiGenerateConnectCommand,
 	apiRemoveServer,
 	apiUpdateServer,
 	apiUpdateServerBuildsConcurrency,
-	apiFindServerAgentConfig,
 	apiUpdateServerMonitoring,
 	applications,
 	compose,
@@ -125,6 +127,7 @@ export const serverRouter = createTRPCRouter({
 					actor: ctx.user,
 					ownerId: ctx.user.ownerId,
 					sessionId: getPostHogSessionId(ctx.req.headers),
+					auditCtx: ctx,
 				});
 				return project;
 			} catch (error) {
@@ -156,7 +159,6 @@ export const serverRouter = createTRPCRouter({
 			const keys = await generateSSHKey("ed25519");
 			const sshKey = await createSshKey({
 				name: input.name,
-				description: input.description,
 				privateKey: keys.privateKey,
 				publicKey: keys.publicKey,
 				organizationId,
@@ -330,6 +332,15 @@ export const serverRouter = createTRPCRouter({
 			});
 		},
 	),
+	checkConnection: withPermission("server", "read")
+		.input(apiFindOneServer)
+		.query(async ({ input, ctx }) => {
+			const server = await findServerById(input.serverId);
+			if (server.organizationId !== ctx.session.activeOrganizationId) {
+				throw new TRPCError({ code: "UNAUTHORIZED" });
+			}
+			return checkServerConnection(input.serverId);
+		}),
 	count: protectedProcedure.query(async ({ ctx }) => {
 		const servers = await findPlanServersByUserId(ctx.user.id);
 		return servers.length;
@@ -701,9 +712,17 @@ export const serverRouter = createTRPCRouter({
 					message: "You are not authorized to update this server",
 				});
 			}
-			return await updateServerById(input.serverId, {
+			const updated = await updateServerById(input.serverId, {
 				buildsConcurrency: input.buildsConcurrency,
 			});
+			await audit(ctx, {
+				action: "update",
+				resourceType: "server",
+				resourceId: currentServer.serverId,
+				resourceName: currentServer.name,
+				metadata: { buildsConcurrency: input.buildsConcurrency },
+			});
+			return updated;
 		}),
 	publicIp: protectedProcedure.query(async () => {
 		if (IS_CLOUD) {
@@ -737,6 +756,12 @@ export const serverRouter = createTRPCRouter({
 		.query(async ({ input, ctx }) => {
 			const { serverId } = await checkAgentMetricsAccess(ctx, input);
 			return getAgentLatestContainers(serverId);
+		}),
+	getAgentSendError: withPermission("monitoring", "read")
+		.input(z.object({ serverId: z.string().optional() }))
+		.query(async ({ input, ctx }) => {
+			const { serverId } = await checkAgentMetricsAccess(ctx, input);
+			return getAgentSendError(serverId);
 		}),
 	getAgentContainerMetrics: withPermission("monitoring", "read")
 		.input(

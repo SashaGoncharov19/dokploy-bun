@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowUpDown, MoreHorizontal } from "lucide-react";
-import { Badge } from "~/components/ui/badge";
+import { StatusPill } from "~/components/shared/list-states";
 import { Button } from "~/components/ui/button";
 import {
 	DropdownMenu,
@@ -22,6 +22,7 @@ export interface ApplicationList {
 	Error: string;
 	Node: string;
 	serverId: string;
+	taskId?: string;
 }
 
 export const columns: ColumnDef<ApplicationList>[] = [
@@ -119,19 +120,17 @@ export const columns: ColumnDef<ApplicationList>[] = [
 					? "Shutdown"
 					: value;
 			return (
-				<div className="capitalize">
-					<Badge
-						variant={
-							valueStart === "Running"
-								? "default"
-								: value === "Shutdown"
-									? "destructive"
-									: "secondary"
-						}
-					>
-						{value}
-					</Badge>
-				</div>
+				<StatusPill
+					tone={
+						valueStart === "Running"
+							? "success"
+							: valueStart === "Shutdown" || value.startsWith("Failed")
+								? "error"
+								: "muted"
+					}
+				>
+					{value}
+				</StatusPill>
 			);
 		},
 	},
